@@ -1,0 +1,84 @@
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from sklearn.tree import DecisionTreeClassifier, plot_tree
+
+# Load dataset
+df = pd.read_excel("Online Retail.xlsx")
+
+# Data preprocessing
+df = df.dropna(subset=["CustomerID"])
+df = df[~df["InvoiceNo"].astype(str).str.startswith("C")]
+df = df[(df["Quantity"] > 0) & (df["UnitPrice"] > 0)]
+
+df["TotalAmount"] = df["Quantity"] * df["UnitPrice"]
+
+# Customer grouping
+customer_data = df.groupby("CustomerID").agg({
+    "TotalAmount": "sum",
+    "Quantity": "sum",
+    "InvoiceNo": "nunique",
+    "StockCode": "nunique"
+}).reset_index()
+
+customer_data.columns = [
+    "CustomerID", "TotalSpend", "TotalQuantity",
+    "Transactions", "Products"
+]
+
+customer_data["AverageOrderValue"] = (
+    customer_data["TotalSpend"] / customer_data["Transactions"]
+)
+
+# Create customer segments
+customer_data["Segment"] = pd.qcut(
+    customer_data["TotalSpend"],
+    q=3,
+    labels=["Low", "Medium", "High"]
+)
+
+# Features and target
+features = ["TotalQuantity", "Transactions", "Products", "AverageOrderValue"]
+
+X = customer_data[features]
+y = customer_data["Segment"]
+
+# Split dataset
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+# ID3 Decision Tree
+model = DecisionTreeClassifier(
+    criterion="entropy", max_depth=4, random_state=42
+)
+
+model.fit(X_train, y_train)
+
+# Prediction
+y_pred = model.predict(X_test)
+
+print("Predictions:", y_pred[:20])
+
+# Evaluation
+print("Accuracy:", accuracy_score(y_test, y_pred))
+print("Classification Report:\n", classification_report(y_test, y_pred))
+print("Confusion Matrix:\n", confusion_matrix(y_test, y_pred))
+
+# Decision Tree
+plt.figure(figsize=(15, 8))
+plot_tree(model, feature_names=features,
+          class_names=model.classes_, filled=True)
+plt.title("ID3 Decision Tree")
+plt.show()
+
+# Feature Importance
+plt.barh(features, model.feature_importances_)
+plt.xlabel("Importance")
+plt.ylabel("Features")
+plt.title("Feature Importance")
+plt.show()
